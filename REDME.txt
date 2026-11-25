@@ -1,0 +1,387 @@
+# ENIGMA — Simulador Histórico e Criptografia Moderna
+
+## 1. Sobre o projeto
+
+O **Enigma** é um projeto desenvolvido em Python que reúne duas implementações distintas de criptografia:
+
+- **Enigma Histórica:** simulação educacional do funcionamento da máquina Enigma, utilizando rotores, posições iniciais, anéis e painel de conexões (Plugboard).
+- **Enigma Moderna:** implementação de criptografia moderna utilizando AES-256-GCM e derivação de chaves com Argon2id.
+
+O projeto permite escolher qual versão utilizar diretamente pelo menu principal.
+
+## 2. Tecnologias utilizadas
+
+- Python
+- AES-256-GCM
+- Argon2id
+- Cryptography
+- Argon2-cffi
+
+## 3. Como executar
+
+Na pasta principal do projeto, execute:
+
+```powershell
+& ".\.venv\Scripts\python.exe" ".\main.py"
+```
+
+O menu inicial apresenta as seguintes opções:
+
+```text
+==================================================
+                 ENIGMA
+==================================================
+1. Enigma Histórica
+2. Enigma Moderna
+0. Sair
+==================================================
+```
+
+Escolha a versão desejada.
+
+---
+
+# PARTE I — ENIGMA HISTÓRICA
+
+## 4. Funcionamento
+
+A versão histórica simula os principais mecanismos de uma máquina Enigma.
+
+A configuração da máquina é composta por quatro elementos:
+
+1. Ordem dos rotores.
+2. Posições iniciais.
+3. Configuração dos anéis.
+4. Plugboard.
+
+Esses elementos determinam como as letras serão transformadas durante a criptografia.
+
+## 5. Ordem dos rotores
+
+A implementação disponibiliza cinco rotores:
+
+| Rotor | Identificação |
+|---|---|
+| Rotor 1 | I |
+| Rotor 2 | II |
+| Rotor 3 | III |
+| Rotor 4 | IV |
+| Rotor 5 | V |
+
+É necessário escolher três rotores diferentes e determinar a ordem em que serão utilizados.
+
+### Exemplos válidos
+
+```text
+I II III
+I III V
+II IV V
+III II I
+V IV III
+```
+
+### Exemplos inválidos
+
+```text
+I I III
+II II IV
+I VI III
+```
+
+Não é permitido repetir rotores nem selecionar um rotor que não esteja implementado.
+
+**Importante:** a ordem dos rotores influencia diretamente o resultado da criptografia.
+
+## 6. Posições iniciais
+
+As posições iniciais representam as letras exibidas nas janelas dos três rotores antes do início da operação.
+
+Cada rotor possui uma posição representada por uma letra de A até Z.
+
+| Configuração | Rotor esquerdo | Rotor central | Rotor direito |
+|---|---|---|---|
+| AAA | A | A | A |
+| ABA | A | B | A |
+| XYZ | X | Y | Z |
+| DEF | D | E | F |
+
+### Exemplos
+
+```text
+AAA
+ABA
+XYZ
+QWE
+DEF
+```
+
+Durante a digitação, os rotores avançam automaticamente conforme a mecânica implementada.
+
+A posição inicial precisa ser exatamente a mesma para descriptografar uma mensagem.
+
+## 7. Configuração dos anéis (Ring Settings)
+
+Os anéis controlam o ajuste interno da fiação alfabética dos rotores.
+
+Essa configuração é independente das posições iniciais.
+
+Cada rotor recebe uma letra de A até Z.
+
+### Exemplos
+
+```text
+AAA
+AAB
+ABC
+BBB
+XYZ
+```
+
+### Diferença entre posições e anéis
+
+- **Posições iniciais:** determinam a posição visível em que cada rotor começa.
+- **Configuração dos anéis:** determina o ajuste interno da fiação de cada rotor.
+
+Por exemplo:
+
+```text
+Posições: ABA
+Anéis:    AAA
+```
+
+É uma configuração diferente de:
+
+```text
+Posições: ABA
+Anéis:    BBB
+```
+
+Mesmo que as posições iniciais sejam iguais, a configuração dos anéis pode modificar o resultado da criptografia.
+
+## 8. Plugboard (Painel de conexões)
+
+O Plugboard é um painel que permite estabelecer trocas entre pares de letras.
+
+Cada conexão liga duas letras diferentes.
+
+### Exemplo
+
+```text
+AB CD EF
+```
+
+Nesse exemplo:
+
+- A troca com B.
+- C troca com D.
+- E troca com F.
+
+É possível configurar até 10 pares de conexões, conforme os limites da implementação.
+
+### Outros exemplos
+
+Três conexões:
+
+```text
+AB CD EF
+```
+
+Cinco conexões:
+
+```text
+AB CD EF GH IJ
+```
+
+Sem conexões:
+
+```text
+Pressione Enter
+```
+
+### Regras do Plugboard
+
+- Cada par deve possuir exatamente duas letras.
+- Não é permitido conectar uma letra com ela mesma.
+- Uma mesma letra não pode aparecer em dois pares.
+- O limite é de 10 pares.
+- As conexões devem ser separadas por espaços.
+
+## 9. Exemplo de configuração completa
+
+Abaixo está um exemplo de configuração da Enigma Histórica:
+
+| Campo | Configuração |
+|---|---|
+| Ordem dos rotores | I III II |
+| Posições iniciais | ABA |
+| Anéis | AAA |
+| Plugboard | AB CD EF |
+
+Mensagem de exemplo:
+
+```text
+HELLO WORLD
+```
+
+Essa configuração pode ser utilizada para realizar um teste de criptografia.
+
+## 10. Como descriptografar uma mensagem histórica
+
+A máquina Enigma possui uma propriedade de reciprocidade: utilizando a mesma configuração inicial, a mesma transformação pode ser aplicada novamente para recuperar a mensagem original.
+
+Para isso, é necessário informar exatamente os mesmos parâmetros utilizados na criptografia:
+
+| Campo | Criptografia | Descriptografia |
+|---|---|---|
+| Rotores | I III II | I III II |
+| Posições | ABA | ABA |
+| Anéis | AAA | AAA |
+| Plugboard | AB CD EF | AB CD EF |
+
+**Atenção:** não altere nenhuma configuração entre as operações.
+
+---
+
+# PARTE II — ENIGMA MODERNA
+
+## 11. Funcionamento
+
+A Enigma Moderna utiliza algoritmos criptográficos atuais, diferentes dos mecanismos históricos da máquina Enigma.
+
+Ela utiliza:
+
+- **AES-256-GCM:** criptografia autenticada para proteger as mensagens.
+- **Argon2id:** derivação de chave a partir de uma senha.
+- **Salt:** valor aleatório utilizado na derivação da chave.
+- **Nonce:** valor aleatório utilizado na operação AES-GCM.
+
+A implementação utiliza uma chave de 256 bits e gera os parâmetros aleatórios necessários para cada operação.
+
+## 12. Como criptografar uma mensagem
+
+No menu principal:
+
+1. Escolha Enigma Moderna.
+2. Selecione a opção de criptografar.
+3. Digite a mensagem.
+4. Informe uma senha.
+
+Exemplo:
+
+```text
+Digite a mensagem: eu amo carros
+Digite uma senha: minha-senha-de-teste
+```
+
+O programa produzirá uma sequência codificada.
+
+Essa sequência representa o pacote criptográfico contendo os dados necessários para a descriptografia.
+
+Guarde a sequência gerada.
+
+## 13. Como descriptografar uma mensagem
+
+1. Entre na Enigma Moderna.
+2. Escolha a opção de descriptografar.
+3. Cole a mensagem criptografada.
+4. Informe a senha utilizada anteriormente.
+
+Se a senha estiver correta e os dados estiverem íntegros, a mensagem original será recuperada.
+
+Caso a senha esteja incorreta ou o conteúdo tenha sido adulterado, a operação será rejeitada.
+
+**Importante:** mantenha a senha e a mensagem criptografada em local seguro.
+
+---
+
+# PARTE III — ESTRUTURA DO PROJETO
+
+## 14. Organização dos arquivos
+
+A estrutura do projeto está organizada da seguinte maneira:
+
+```text
+Enigma/
+│
+├── main.py
+├── main_backup_v1.py
+├── crypto.py
+├── rotors.py
+│
+├── historica/
+│   ├── __init__.py
+│   └── interface.py
+│
+├── moderna/
+│   ├── __init__.py
+│   └── interface.py
+│
+├── teste_seguranca.py
+├── teste_rotores.py
+├── teste_double_step.py
+├── teste_plugboard.py
+├── teste_aneis.py
+├── teste_aneis_mecanica.py
+│
+├── requirements.txt
+│
+└── .venv/
+```
+
+### Responsabilidade dos arquivos
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `main.py` | Menu principal e seleção das versões |
+| `crypto.py` | Implementação da criptografia moderna |
+| `rotors.py` | Mecânica dos rotores da Enigma Histórica |
+| `historica/interface.py` | Interface da versão histórica |
+| `moderna/interface.py` | Interface da versão moderna |
+| `teste_seguranca.py` | Testes de segurança da versão moderna |
+| `teste_rotores.py` | Testes dos rotores |
+| `teste_double_step.py` | Testes do avanço dos rotores |
+| `teste_plugboard.py` | Testes das conexões |
+| `teste_aneis.py` | Testes das configurações dos anéis |
+| `teste_aneis_mecanica.py` | Testes da mecânica dos anéis |
+
+---
+
+# PARTE IV — TESTES E SEGURANÇA
+
+## 15. Testes realizados
+
+Durante o desenvolvimento, foram realizados testes para verificar o funcionamento dos principais componentes.
+
+| Teste | Resultado |
+|---|---|
+| Rotores históricos | Aprovado |
+| Double-stepping | Aprovado |
+| Plugboard | Aprovado |
+| Configuração dos anéis | Aprovado |
+| Mecânica dos anéis | Aprovado |
+| Importação das interfaces | Aprovado |
+| Menu principal | Aprovado |
+| Criptografia moderna | Aprovado |
+| Descriptografia moderna | Aprovado |
+
+Os testes históricos verificam o comportamento dos componentes implementados, enquanto os testes modernos verificam a operação dos mecanismos criptográficos.
+
+## 16. Considerações de segurança
+
+As duas versões possuem finalidades diferentes.
+
+**Enigma Histórica**
+
+É uma simulação educacional de uma máquina de criptografia histórica. Não deve ser utilizada para proteger informações confidenciais ou dados reais.
+
+**Enigma Moderna**
+
+Utiliza AES-256-GCM e Argon2id para oferecer proteção criptográfica moderna. A segurança também depende da escolha de uma senha forte e da proteção dos dados armazenados.
+
+## 17. Objetivo do projeto
+
+O projeto tem como objetivo reunir história, programação e criptografia em uma única aplicação.
+
+A separação entre as versões permite comparar uma máquina de criptografia eletromecânica histórica com uma implementação baseada em algoritmos criptográficos modernos.
+
+Desenvolvido em Python.
