@@ -1,4 +1,15 @@
 
+import os
+import sys
+
+# Permite executar tanto como pacote ("python main.py") quanto direto.
+sys.path.insert(
+    0,
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+)
+
+from getpass import getpass
+
 from crypto import encrypt_message, decrypt_message
 
 
@@ -16,7 +27,7 @@ def executar():
 
         if opcao == "1":
             mensagem = input("\nDigite a mensagem: ")
-            senha = input("Digite uma senha: ")
+            senha = getpass("Digite uma senha: ")
 
             try:
                 resultado = encrypt_message(mensagem, senha)
@@ -27,7 +38,7 @@ def executar():
 
         elif opcao == "2":
             mensagem = input("\nCole a mensagem criptografada: ")
-            senha = input("Digite a senha: ")
+            senha = getpass("Digite a senha: ")
 
             try:
                 resultado = decrypt_message(mensagem, senha)

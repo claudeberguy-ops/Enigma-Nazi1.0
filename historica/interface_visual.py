@@ -1,8 +1,33 @@
 
+import itertools
+import os
+import sys
 import tkinter as tk
 from tkinter import ttk, messagebox
 
-from rotors import EnigmaRotors
+# Permite executar tanto como "python historica/interface_visual.py"
+# quanto como pacote ("python main.py" -> historica.interface_visual).
+sys.path.insert(
+    0,
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+)
+
+from rotors import EnigmaRotors  # noqa: E402
+
+try:
+    from PIL import Image, ImageTk
+except ImportError:  # pragma: no cover - foto e opcional
+    Image = None
+    ImageTk = None
+
+
+# Todas as ordens possiveis com os cinco rotores historicos (I-V).
+ORDEM_ROTORES = [
+    " ".join(combinacao)
+    for combinacao in itertools.permutations(
+        ("I", "II", "III", "IV", "V"), 3
+    )
+]
 
 
 class EnigmaVisual:
@@ -10,28 +35,37 @@ class EnigmaVisual:
     def __init__(self, root):
         self.root = root
         self.root.title("Enigma I - Máquina Histórica")
-        self.root.geometry("1100x1050")
-        self.root.minsize(1000, 950)
+        self.root.geometry("1100x1400")
+        self.root.minsize(1000, 1250)
         self.root.configure(bg="#25221d")
 
+        # Estado da maquina: criada uma unica vez por configuracao.
         self.maquina = None
-        self.caracteres = []
-        self.indice = 0
-        self.resultado_atual = ""
-        self.processando = False
+        self.config_atual = None
+        self.texto_digitado = ""
+        self.texto_resultado = ""
 
         self.lampadas = {}
+        self.discos_lampadas = {}
         self.visores = {}
-        self.teclas = []
+        self.rotulos_rotores = {}
+        self.lampada_acesa = None
+        self.foto_enigma = None
 
         self.criar_interface()
 
+    # ------------------------------------------------------------------
+    # Construcao da interface
+    # ------------------------------------------------------------------
     def criar_interface(self):
+
+        # FOTO DA MAQUINA (decorativa, acima dos controles).
+        self._criar_foto()
 
         self.canvas = tk.Canvas(
             self.root,
             width=1100,
-            height=1050,
+            height=1100,
             bg="#25221d",
             highlightthickness=0
         )
@@ -41,21 +75,21 @@ class EnigmaVisual:
 
         # FUNDO E CAIXA DE MADEIRA
         c.create_rectangle(
-            120, 25, 980, 1020,
+            120, 25, 980, 1075,
             fill="#5c361e",
             outline="#d1a15d",
             width=8
         )
 
         c.create_rectangle(
-            132, 37, 968, 1008,
+            132, 37, 968, 1063,
             fill="#93613a",
             outline="#422718",
             width=5
         )
 
         # DETALHES DA MADEIRA
-        for y in range(50, 990, 45):
+        for y in range(50, 1040, 45):
             c.create_line(
                 145, y, 955, y,
                 fill="#a87548",
@@ -145,10 +179,9 @@ class EnigmaVisual:
             fill="#d6bb82"
         )
 
-        nomes = ["I", "II", "III"]
         centros = [400, 550, 700]
 
-        for nome, x in zip(nomes, centros):
+        for indice, x in enumerate(centros):
 
             c.create_rectangle(
                 x - 53, 335, x + 53, 405,
@@ -157,9 +190,9 @@ class EnigmaVisual:
                 width=3
             )
 
-            c.create_text(
+            rotulo = c.create_text(
                 x, 346,
-                text=f"ROTOR {nome}",
+                text="ROTOR I",
                 font=("Arial", 8, "bold"),
                 fill="#d6bb82"
             )
@@ -171,7 +204,8 @@ class EnigmaVisual:
                 fill="#f0e5c8"
             )
 
-            self.visores[nome] = visor
+            self.rotulos_rotores[indice] = rotulo
+            self.visores[indice] = visor
 
         # PAINEL DE LÂMPADAS
         c.create_polygon(
@@ -208,7 +242,7 @@ class EnigmaVisual:
 
                 x = inicio + i * 48
 
-                c.create_oval(
+                disco = c.create_oval(
                     x - 16, y - 16,
                     x + 16, y + 16,
                     fill="#171717",
@@ -224,6 +258,7 @@ class EnigmaVisual:
                 )
 
                 self.lampadas[letra] = (x, y, texto)
+                self.discos_lampadas[letra] = disco
 
         # TECLADO FÍSICO
         c.create_polygon(
@@ -238,7 +273,7 @@ class EnigmaVisual:
 
         c.create_text(
             550, 670,
-            text="TASTATUR",
+            text="TASTATUR — clique nas teclas para cifrar",
             font=("Georgia", 12, "bold"),
             fill="#d6bb82"
         )
@@ -283,13 +318,7 @@ class EnigmaVisual:
                     fill="#211b15"
                 )
 
-                c.tag_bind(
-                    c.find_all()[-1],
-                    "<Button-1>",
-                    lambda evento, l=letra: self.adicionar_letra(l)
-                )
-
-                # Área de clique da tecla
+                # Área de clique da tecla (cifra na hora).
                 tecla_area = c.create_oval(
                     x - 23, y - 23,
                     x + 23, y + 23,
@@ -300,12 +329,12 @@ class EnigmaVisual:
                 c.tag_bind(
                     tecla_area,
                     "<Button-1>",
-                    lambda evento, l=letra: self.adicionar_letra(l)
+                    lambda evento, l=letra: self.tecla_pressionada(l)
                 )
 
         # ÁREA DE CONTROLES INFERIOR
         c.create_rectangle(
-            220, 870, 880, 985,
+            220, 870, 880, 1045,
             fill="#3b2b20",
             outline="#d2b17a",
             width=5
@@ -320,7 +349,7 @@ class EnigmaVisual:
 
         # CONFIGURAÇÃO
         c.create_text(
-            300, 910,
+            300, 908,
             text="Rotores",
             fill="#e5d5ad",
             font=("Arial", 9)
@@ -328,26 +357,23 @@ class EnigmaVisual:
 
         self.ordem = ttk.Combobox(
             self.root,
-            values=[
-                "I II III",
-                "I III II",
-                "II I III",
-                "II III I",
-                "III I II",
-                "III II I"
-            ],
+            values=ORDEM_ROTORES,
             state="readonly",
             width=12
         )
         self.ordem.set("I II III")
+        self.ordem.bind(
+            "<<ComboboxSelected>>",
+            lambda evento: self._configuracao_mudou()
+        )
 
         self.canvas.create_window(
-            300, 933,
+            300, 930,
             window=self.ordem
         )
 
         c.create_text(
-            430, 910,
+            430, 908,
             text="Posições",
             fill="#e5d5ad",
             font=("Arial", 9)
@@ -359,14 +385,18 @@ class EnigmaVisual:
             justify="center"
         )
         self.posicao_inicial.insert(0, "AAA")
+        self.posicao_inicial.bind(
+            "<FocusOut>",
+            lambda evento: self._configuracao_mudou()
+        )
 
         c.create_window(
-            430, 933,
+            430, 930,
             window=self.posicao_inicial
         )
 
         c.create_text(
-            535, 910,
+            535, 908,
             text="Anéis",
             fill="#e5d5ad",
             font=("Arial", 9)
@@ -378,14 +408,18 @@ class EnigmaVisual:
             justify="center"
         )
         self.aneis.insert(0, "AAA")
+        self.aneis.bind(
+            "<FocusOut>",
+            lambda evento: self._configuracao_mudou()
+        )
 
         c.create_window(
-            535, 933,
+            535, 930,
             window=self.aneis
         )
 
         c.create_text(
-            640, 910,
+            640, 908,
             text="Plugboard",
             fill="#e5d5ad",
             font=("Arial", 9)
@@ -396,56 +430,58 @@ class EnigmaVisual:
             width=12,
             justify="center"
         )
+        self.plugboard.bind(
+            "<FocusOut>",
+            lambda evento: self._configuracao_mudou()
+        )
 
         c.create_window(
-            640, 933,
+            640, 930,
             window=self.plugboard
         )
 
-        # ENTRADA E RESULTADO
+        # CAMPOS DE TEXTO (atualizados a cada tecla clicada)
         c.create_text(
-            770, 910,
-            text="Mensagem / Resultado",
+            340, 958,
+            text="MENSAGEM DIGITADA",
             fill="#e5d5ad",
-            font=("Arial", 8)
+            font=("Arial", 9, "bold")
         )
 
         self.mensagem = tk.Entry(
             self.root,
-            width=25,
-            font=("Courier New", 9)
+            width=30,
+            font=("Courier New", 10),
+            state="readonly"
         )
 
         self.canvas.create_window(
-            770, 930,
+            340, 980,
             window=self.mensagem
         )
 
-        # BOTÕES
-        self.botao_criptografar = tk.Button(
+        c.create_text(
+            740, 958,
+            text="RESULTADO — CIFRADO / DECIFRADO",
+            fill="#e5d5ad",
+            font=("Arial", 9, "bold")
+        )
+
+        self.saida = tk.Entry(
             self.root,
-            text="CIFRAR",
-            bg="#b99a64",
-            command=self.processar
+            width=30,
+            font=("Courier New", 10, "bold"),
+            bg="#e4dcc8",
+            fg="#172b19",
+            state="readonly"
         )
 
         self.canvas.create_window(
-            320, 970,
-            window=self.botao_criptografar
+            740, 980,
+            window=self.saida
         )
 
-        self.botao_descriptografar = tk.Button(
-            self.root,
-            text="DECIFRAR",
-            bg="#b99a64",
-            command=self.processar
-        )
-
-        self.canvas.create_window(
-            430, 970,
-            window=self.botao_descriptografar
-        )
-
+        # BOTÃO LIMPAR
         self.botao_limpar = tk.Button(
             self.root,
             text="LIMPAR",
@@ -454,228 +490,274 @@ class EnigmaVisual:
         )
 
         self.canvas.create_window(
-            530, 970,
+            550, 1018,
             window=self.botao_limpar
         )
 
-        # RESULTADO
-        self.saida = tk.Entry(
-            self.root,
-            width=35,
-            font=("Courier New", 10, "bold"),
-            bg="#e4dcc8",
-            fg="#172b19"
-        )
-
-        self.canvas.create_window(
-            730, 970,
-            window=self.saida
-        )
-
         self.status = c.create_text(
-            550, 995,
-            text="MÁQUINA AGUARDANDO OPERAÇÃO",
+            550, 1055,
+            text="MÁQUINA AGUARDANDO OPERAÇÃO — clique numa tecla",
             font=("Courier New", 9, "bold"),
             fill="#e5d5ad"
         )
 
-    def adicionar_letra(self, letra):
+        # Teclado fisico do computador tambem cifra (quando o foco
+        # nao esta num campo de configuracao).
+        self.root.bind("<Key>", self._tecla_do_teclado)
 
-        if self.processando:
+        self._atualizar_rotulos_rotores()
+
+    def _criar_foto(self):
+        """Foto da maquina Enigma no topo da janela (decorativa)."""
+        if Image is None:
             return
 
-        self.mensagem.insert(tk.END, letra)
+        pasta_assets = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "assets",
+        )
 
-    def apagar_lampadas(self):
-
-        for x, y, texto in self.lampadas.values():
-
-            self.canvas.itemconfig(
-                texto,
-                fill="#c5b58c"
-            )
-
-    def acender_lampada(self, letra):
-
-        self.apagar_lampadas()
-
-        if letra in self.lampadas:
-
-            x, y, texto = self.lampadas[letra]
-
-            self.canvas.itemconfig(
-                texto,
-                fill="#ffdf55"
-            )
-
-    def atualizar_rotores(self):
-
-        posicoes = self.maquina.get_positions()
-
-        for nome, letra in zip(
-            ["I", "II", "III"],
-            posicoes
-        ):
-
-            self.canvas.itemconfig(
-                self.visores[nome],
-                text=letra
-            )
-
-    def definir_estado_botoes(self, estado):
-
-        self.botao_criptografar.config(state=estado)
-        self.botao_descriptografar.config(state=estado)
-        self.botao_limpar.config(state=estado)
-
-    def processar(self):
-
-        if self.processando:
-            return
-
-        mensagem = self.mensagem.get().strip()
-
-        if not mensagem:
-
-            messagebox.showwarning(
-                "Mensagem vazia",
-                "Digite uma mensagem primeiro."
-            )
-            return
+        imagem = None
+        caminho_jpg = os.path.join(pasta_assets, "enigma.jpg")
+        caminho_b64 = os.path.join(pasta_assets, "enigma.jpg.b64")
 
         try:
+            if os.path.exists(caminho_jpg):
+                imagem = Image.open(caminho_jpg)
+            elif os.path.exists(caminho_b64):
+                # Foto guardada como texto base64 (o envio ao GitHub
+                # aceita apenas arquivos de texto).
+                import base64
+                import io
 
-            ordem = tuple(self.ordem.get().split())
-            posicoes = self.posicao_inicial.get().strip().upper()
-            aneis = self.aneis.get().strip().upper()
+                with open(caminho_b64, "r", encoding="ascii") as arquivo:
+                    dados = base64.b64decode(arquivo.read())
+                imagem = Image.open(io.BytesIO(dados))
+            else:
+                return
 
-            plugboard = tuple(
-                self.plugboard.get().strip().upper().split()
+            imagem.thumbnail((1100, 260))
+            self.foto_enigma = ImageTk.PhotoImage(imagem)
+        except Exception:
+            return
+
+        moldura = tk.Frame(self.root, bg="#25221d")
+        moldura.pack(fill="x")
+
+        rotulo = tk.Label(
+            moldura,
+            image=self.foto_enigma,
+            bg="#25221d",
+        )
+        rotulo.pack()
+
+        legenda = tk.Label(
+            moldura,
+            text="MÁQUINA ENIGMA I — foto ilustrativa",
+            font=("Arial", 9, "italic"),
+            bg="#25221d",
+            fg="#c5b58c",
+        )
+        legenda.pack(pady=(2, 4))
+
+    # ------------------------------------------------------------------
+    # Configuracao e maquina
+    # ------------------------------------------------------------------
+    def _ler_configuracao(self):
+        ordem = tuple(self.ordem.get().split())
+        posicoes = self.posicao_inicial.get().strip().upper()
+        aneis = self.aneis.get().strip().upper()
+        plugboard = tuple(
+            self.plugboard.get().strip().upper().split()
+        )
+
+        if (
+            len(posicoes) != 3
+            or not posicoes.isascii()
+            or not posicoes.isalpha()
+        ):
+            raise ValueError(
+                "Informe três letras válidas nas posições iniciais."
             )
 
-            if (
-                len(posicoes) != 3
-                or not posicoes.isascii()
-                or not posicoes.isalpha()
-            ):
-                raise ValueError(
-                    "Informe três letras válidas nas posições iniciais."
-                )
-
-            if (
-                len(aneis) != 3
-                or not aneis.isascii()
-                or not aneis.isalpha()
-            ):
-                raise ValueError(
-                    "Informe três letras válidas nos anéis."
-                )
-
-            self.maquina = EnigmaRotors(
-                rotor_order=ordem,
-                positions=posicoes,
-                ring_settings=aneis,
-                plugboard_pairs=plugboard
+        if (
+            len(aneis) != 3
+            or not aneis.isascii()
+            or not aneis.isalpha()
+        ):
+            raise ValueError(
+                "Informe três letras válidas nos anéis."
             )
 
+        return ordem, posicoes, aneis, plugboard
+
+    def _garantir_maquina(self):
+        """Cria a maquina a partir da configuracao atual, se preciso.
+
+        Se a configuracao mudou desde a ultima tecla, a maquina e
+        recriada do zero e os campos de texto sao limpos.
+        """
+        try:
+            configuracao = self._ler_configuracao()
         except (ValueError, TypeError) as erro:
-
             messagebox.showerror(
                 "Erro de configuração",
                 str(erro)
             )
-            return
+            return None
 
-        self.caracteres = list(mensagem.upper())
-        self.indice = 0
-        self.resultado_atual = ""
-        self.processando = True
+        if configuracao != self.config_atual:
+            try:
+                ordem, posicoes, aneis, plugboard = configuracao
+                self.maquina = EnigmaRotors(
+                    rotor_order=ordem,
+                    positions=posicoes,
+                    ring_settings=aneis,
+                    plugboard_pairs=plugboard
+                )
+            except (ValueError, TypeError) as erro:
+                messagebox.showerror(
+                    "Erro de configuração",
+                    str(erro)
+                )
+                return None
 
-        self.saida.delete(0, tk.END)
-
-        self.apagar_lampadas()
-        self.atualizar_rotores()
-
-        self.definir_estado_botoes("disabled")
-
-        self.canvas.itemconfig(
-            self.status,
-            text="MÁQUINA EM FUNCIONAMENTO..."
-        )
-
-        self.processar_proximo_caractere()
-
-    def processar_proximo_caractere(self):
-
-        if self.indice >= len(self.caracteres):
-
-            self.finalizar_processamento()
-            return
-
-        caractere = self.caracteres[self.indice]
-
-        if caractere in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
-
-            resultado = self.maquina.encrypt_letter(caractere)
-
-            self.acender_lampada(resultado)
+            self.config_atual = configuracao
+            self._limpar_campos()
+            self._atualizar_rotulos_rotores()
             self.atualizar_rotores()
 
-        else:
+        return self.maquina
 
-            resultado = caractere
-            self.apagar_lampadas()
-
-        self.resultado_atual += resultado
-
-        self.saida.delete(0, tk.END)
-        self.saida.insert(0, self.resultado_atual)
-
-        self.indice += 1
-
-        self.root.after(
-            180,
-            self.processar_proximo_caractere
-        )
-
-    def finalizar_processamento(self):
-
-        self.processando = False
-
-        self.definir_estado_botoes("normal")
-
-        posicoes = self.maquina.get_positions()
-
+    def _configuracao_mudou(self):
+        """Mudanca de configuracao: reinicia a maquina e limpa tudo."""
+        self.maquina = None
+        self.config_atual = None
+        self._limpar_campos()
+        self.apagar_lampadas()
+        self._atualizar_rotulos_rotores()
         self.canvas.itemconfig(
             self.status,
-            text=f"PROCESSAMENTO CONCLUÍDO | ROTORES: {posicoes}"
+            text="CONFIGURAÇÃO ALTERADA — máquina reiniciada",
         )
 
-    def limpar(self):
-
-        if self.processando:
-            return
-
-        self.mensagem.delete(0, tk.END)
-        self.saida.delete(0, tk.END)
-
-        self.apagar_lampadas()
-
-        for nome in self.visores:
-
+    def _atualizar_rotulos_rotores(self):
+        ordem = self.ordem.get().split()
+        for indice in range(3):
+            nome = ordem[indice] if indice < len(ordem) else "?"
             self.canvas.itemconfig(
-                self.visores[nome],
-                text="A"
+                self.rotulos_rotores[indice],
+                text=f"ROTOR {nome}",
             )
 
+    # ------------------------------------------------------------------
+    # Cifra por tecla (como na maquina de verdade)
+    # ------------------------------------------------------------------
+    def _tecla_do_teclado(self, evento):
+        foco = self.root.focus_get()
+        if foco is not None and foco.winfo_class() in (
+            "Entry",
+            "TCombobox",
+            "Button",
+        ):
+            return
+        if evento.char and evento.char.upper() in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            self.tecla_pressionada(evento.char.upper())
+
+    def tecla_pressionada(self, letra):
+        """Cada clique cifra IMEDIATAMENTE aquela letra."""
+        maquina = self._garantir_maquina()
+        if maquina is None:
+            return
+
+        resultado = maquina.encrypt_letter(letra)
+
+        self.texto_digitado += letra
+        self.texto_resultado += resultado
+        self._mostrar_campos()
+
+        self.acender_lampada(resultado)
+        self.atualizar_rotores()
+
         self.canvas.itemconfig(
             self.status,
-            text="MÁQUINA AGUARDANDO OPERAÇÃO"
+            text=(
+                f"ÚLTIMA TECLA: {letra} → {resultado} | "
+                f"ROTORES: {maquina.get_positions()}"
+            ),
+        )
+
+    def _mostrar_campos(self):
+        for campo, texto in (
+            (self.mensagem, self.texto_digitado),
+            (self.saida, self.texto_resultado),
+        ):
+            campo.config(state="normal")
+            campo.delete(0, tk.END)
+            campo.insert(0, texto)
+            campo.config(state="readonly")
+
+    def _limpar_campos(self):
+        self.texto_digitado = ""
+        self.texto_resultado = ""
+        self._mostrar_campos()
+
+    # ------------------------------------------------------------------
+    # Lampadas e rotores
+    # ------------------------------------------------------------------
+    def apagar_lampadas(self):
+        for letra, disco in self.discos_lampadas.items():
+            self.canvas.itemconfig(disco, fill="#171717")
+            self.canvas.itemconfig(disco, outline="#77715f")
+            _, _, texto = self.lampadas[letra]
+            self.canvas.itemconfig(texto, fill="#c5b58c")
+        self.lampada_acesa = None
+
+    def acender_lampada(self, letra):
+        self.apagar_lampadas()
+
+        if letra in self.lampadas:
+            disco = self.discos_lampadas[letra]
+            _, _, texto = self.lampadas[letra]
+
+            # Disco com brilho amarelo/laranja + letra acesa.
+            self.canvas.itemconfig(disco, fill="#ffd94a")
+            self.canvas.itemconfig(disco, outline="#fff3b0")
+            self.canvas.itemconfig(texto, fill="#3a2c00")
+            self.lampada_acesa = letra
+
+    def atualizar_rotores(self):
+        if self.maquina is not None:
+            posicoes = self.maquina.get_positions()
+        else:
+            posicoes = self.posicao_inicial.get().strip().upper()
+            if len(posicoes) != 3:
+                posicoes = "AAA"
+
+        for indice, letra in enumerate(posicoes):
+            self.canvas.itemconfig(
+                self.visores[indice],
+                text=letra
+            )
+
+    # ------------------------------------------------------------------
+    # Limpeza
+    # ------------------------------------------------------------------
+    def limpar(self):
+        self.maquina = None
+        self.config_atual = None
+        self._limpar_campos()
+        self.apagar_lampadas()
+        self._atualizar_rotulos_rotores()
+        self.atualizar_rotores()
+
+        self.canvas.itemconfig(
+            self.status,
+            text="MÁQUINA AGUARDANDO OPERAÇÃO — clique numa tecla"
         )
 
 
 def executar():
-
     root = tk.Tk()
     EnigmaVisual(root)
     root.mainloop()

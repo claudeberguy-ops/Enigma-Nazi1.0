@@ -1,4 +1,13 @@
 
+import os
+import sys
+
+# Permite executar tanto como pacote ("python main.py") quanto direto.
+sys.path.insert(
+    0,
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+)
+
 from rotors import EnigmaRotors
 
 
@@ -39,7 +48,42 @@ def configurar_maquina():
     )
 
 
+def escolher_modo():
+    print("\n" + "=" * 45)
+    print("          ENIGMA HISTÓRICA")
+    print("=" * 45)
+    print("1. Modo normal (texto)")
+    print("2. Modo visual (máquina Enigma)")
+    print("0. Voltar ao menu principal")
+
+    return input("\nEscolha o modo: ").strip()
+
+
 def executar():
+    while True:
+        modo = escolher_modo()
+
+        if modo == "0":
+            print("\nVoltando ao menu principal...")
+            break
+
+        elif modo == "1":
+            executar_modo_normal()
+
+        elif modo == "2":
+            # Importacao tardia: o modo visual precisa de Tkinter
+            # (ambiente grafico) e nao deve impedir o modo texto.
+            from historica.interface_visual import executar as executar_visual
+
+            print("\nAbrindo a máquina Enigma visual...")
+            print("Feche a janela para voltar ao menu.")
+            executar_visual()
+
+        else:
+            print("\nOpção inválida. Tente novamente.")
+
+
+def executar_modo_normal():
     while True:
         print("\n" + "=" * 45)
         print("          ENIGMA HISTÓRICA")
@@ -51,7 +95,7 @@ def executar():
         opcao = input("\nEscolha uma opção: ").strip()
 
         if opcao == "0":
-            print("\nVoltando ao menu principal...")
+            print("\nVoltando ao menu histórico...")
             break
 
         elif opcao in ("1", "2"):
